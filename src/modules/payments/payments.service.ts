@@ -69,7 +69,11 @@ export class PaymentsService {
       const tracker=session?.data?.tracker?.token;if(!tracker)throw new BadRequestException('Safepay did not return a payment tracker');
       const passport=await client.auth.passport.create();const clientToken=passport?.data;if(typeof clientToken!=='string')throw new BadRequestException('Safepay did not return a checkout authentication token');
       const environment=this.config.get<string>('SAFEPAY_ENV','sandbox');
-      const checkout=client.checkouts.payment.create({tracker,tbt:clientToken,environment,source:'hosted',redirect_url:this.config.get<string>('SAFEPAY_RETURN_URL'),cancel_url:this.config.get<string>('SAFEPAY_CANCEL_URL')});
+      const successUrl=new URL(this.config.get<string>('SAFEPAY_RETURN_URL','http://localhost:3000/payment/success'));
+      successUrl.searchParams.set('paymentId',payment.id);
+      const cancelUrl=new URL(this.config.get<string>('SAFEPAY_CANCEL_URL','http://localhost:3000/payment/cancel'));
+      cancelUrl.searchParams.set('paymentId',payment.id);
+      const checkout=client.checkouts.payment.create({tracker,tbt:clientToken,environment,source:'hosted',redirect_url:successUrl.toString(),cancel_url:cancelUrl.toString()});
       const checkoutUrl=typeof checkout==='string'?checkout:checkout?.url??checkout?.data?.url;
       if(typeof checkoutUrl!=='string'||!checkoutUrl.startsWith('https://'))throw new BadRequestException('Safepay did not return a valid checkout URL');
       await this.prisma.payment.update({where:{id:payment.id},data:{gatewayReference:tracker,gatewayResponse:{tracker:session.data.tracker,environment}}});
@@ -136,7 +140,8 @@ export class PaymentsService {
     if (booking.installments.length) throw new BadRequestException('An instalment plan already exists for this booking');
     const outstanding = Number(booking.balanceAmount); const base = Math.floor((outstanding / count) * 100) / 100;
     const rows = Array.from({length: count}, (_,i) => ({ bookingId, sequence: i+1, amount: i === count-1 ? Number((outstanding - base*(count-1)).toFixed(2)) : base, currency: booking.currency, dueDate: new Date(Date.now() + i*intervalDays*86400000), status: 'PENDING' as const }));
-    return this.prisma.paymentInstallment.createMany({ data: rows });
+    await this.prisma.paymentInstallment.createMany({ data: rows });
+    return this.prisma.paymentInstallment.findMany({ where: { bookingId, status: 'PENDING', paymentId: null }, orderBy: { sequence: 'asc' } });
   }
 
   async createManualTransfer(userId: string, bookingId: string, amount: number, receiptPath?: string, installmentId?: string, method: 'BANK_TRANSFER'|'PAY_AT_OFFICE' = 'BANK_TRANSFER') {
