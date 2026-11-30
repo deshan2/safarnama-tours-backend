@@ -1,0 +1,41 @@
+# Dependencies and build output
+node_modules/
+dist/
+coverage/
+
+# Environment secrets
+.env
+.env.*
+!.env.example
+
+# Generated files
+src/generated/
+*.tsbuildinfo
+
+# Uploads and user files
+uploads/
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Backups and temporary files
+backup/
+backups/
+archive/
+archives/
+staging/
+temp/
+temporary/
+*.zip
+*.7z
+*.rar
+*.bak
+*.old
+*.orig
+*.rej
+*.tmp
+*.swp
+# Backup files
+*.backup
